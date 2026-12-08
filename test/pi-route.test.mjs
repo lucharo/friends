@@ -2,11 +2,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { userInfo } from 'node:os';
-import { detectSelf, fluideRunDir, piRegistryDirs, piSessions, resolve, send } from '../lib/friends.mjs';
+import { detectSelf, fluideRunDir, piRegistryDirs, piSessions, pokePi, resolve, send } from '../lib/friends.mjs';
 import { probes } from '../lib/claude-procs.mjs';
 
 // short, so the wake socket's path stays under macOS's 103-byte limit
@@ -102,6 +103,18 @@ describe('sending to Pi', () => {
     const mail = JSON.parse(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'));
     expect(mail).toMatchObject({ harness: 'friends', from: { id: 'friends' } });
     expect(mail.text).toEndWith('No reply route: the sender is not a session friends can identify.');
+  });
+  test('a poke Pi answers by dropping the connection still counts as a poke', async () => {
+    // Pi's wake server destroys each connection at once; a client in another process often sees that as ECONNRESET
+    // before it sees the connection (seen on a live session), so the outcome depends on which comes first
+    const fake = (code) => () => {
+      const s = new EventEmitter();
+      Object.assign(s, { setTimeout() {}, end() {}, destroy() {} });
+      queueMicrotask(() => (code ? s.emit('error', Object.assign(new Error(code), { code })) : s.emit('connect')));
+      return s;
+    };
+    const poke = (code) => pokePi(BOTH, { connect: fake(code) });
+    expect([await poke(null), await poke('ECONNRESET'), await poke('EPIPE'), await poke('ENOENT'), await poke('ECONNREFUSED')]).toEqual([true, true, true, false, false]);
   });
   test('--no-reply raises no warning', async () => {
     const warnings = [];
