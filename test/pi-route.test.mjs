@@ -1,13 +1,13 @@
 // Pi's registry in fluide's run folder, the wake poke, and Claude sessions that Pi hosts.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, unlinkSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { userInfo } from 'node:os';
-import { detectSelf, fluideRunDir, piRegistryDirs, piSessions, pokePi, resolve, send } from '../lib/friends.mjs';
+import { detectSelf, fluideRunDir, foldPiHosted, piRegistryDirs, piSessions, pokePi, resolve, send } from '../lib/friends.mjs';
 import { probes } from '../lib/claude-procs.mjs';
 
 // short, so the wake socket's path stays under macOS's 103-byte limit
@@ -147,5 +147,26 @@ describe('a Claude session Pi hosts', () => {
   });
   test('run inside it, the sender is the Pi session', () => {
     expect(detectSelf()).toMatchObject({ harness: 'pi', id: HOST, mode: 'bypass' });
+  });
+  test('when its Pi session is archived, neither the target nor a reply route through it is accepted', async () => {
+    writeFileSync(join(XSM, 'archived.json'), JSON.stringify({ [HOST]: true }));
+    try {
+      expect(() => resolve(`claude:${HOSTED}`)).toThrow(`runs in Pi session pi:${HOST}, which is archived`);
+      await expect(send(`pi:${OLD}`, 'x', { replyTo: `claude:${HOSTED}` })).rejects.toThrow(/archived/);
+    } finally { unlinkSync(join(XSM, 'archived.json')); }
+  });
+  test('a hosted session whose own inbox is gone still reaches its Pi session', () => {
+    const rec = join(root, 'claude', 'sessions', `${process.ppid}.json`);
+    const before = readFileSync(rec, 'utf8');
+    writeFileSync(rec, JSON.stringify({ ...JSON.parse(before), messagingSocketPath: null }));
+    try { expect(resolve(`claude:${HOSTED}`)).toMatchObject({ harness: 'pi', id: HOST }); } finally { writeFileSync(rec, before); }
+  });
+  test('ls folds every hosted Claude session into its Pi row, and keeps one whose Pi is not listed', () => {
+    const rows = [
+      { harness: 'claude', id: 'a' }, { harness: 'claude', id: 'b' }, { harness: 'claude', id: 'c' }, { harness: 'claude', id: 'd' },
+      { harness: 'pi', id: 'P' },
+    ];
+    const hosted = new Map([['a', { id: 'P' }], ['b', { id: 'P' }], ['c', { id: 'gone' }]]);
+    expect(foldPiHosted(rows, hosted)).toEqual([{ harness: 'claude', id: 'c' }, { harness: 'claude', id: 'd' }, { harness: 'pi', id: 'P', inner: ['claude:a', 'claude:b'] }]);
   });
 });

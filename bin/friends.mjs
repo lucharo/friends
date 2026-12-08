@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { claudeSessions, codexSessions, detectSelf, home, piHosted, piSessions, remoteClaudeSessions, resolve, send } from '../lib/friends.mjs';
+import { claudeSessions, codexSessions, detectSelf, foldPiHosted, home, piSessions, remoteClaudeSessions, resolve, send } from '../lib/friends.mjs';
 
 const USAGE = `friends: message Claude Code, Codex and Pi sessions on this machine
 
@@ -47,13 +47,7 @@ async function main(argv) {
       try { rows.push(...list()); } catch (error) { errors.push(`${name}: ${error.message}`); }
     }
     // a Claude session a Pi session hosts is listed as that Pi session, the address that reaches it
-    let hosted = new Map();
-    try { hosted = piHosted(rows.filter((r) => r.harness === 'claude')); } catch (error) { errors.push(`pi hosts: ${error.message}`); }
-    for (const [inner, e] of hosted) {
-      const pi = rows.find((r) => r.harness === 'pi' && r.id === e.id);
-      if (pi) pi.inner = `claude:${inner}`;
-    }
-    rows.splice(0, rows.length, ...rows.filter((r) => !(r.harness === 'claude' && hosted.has(r.id) && rows.some((p) => p.inner === `claude:${r.id}`))));
+    try { rows.splice(0, rows.length, ...foldPiHosted(rows)); } catch (error) { errors.push(`pi hosts: ${error.message}`); }
     if (values.remote) {
       try { rows.push(...remoteClaudeSessions()); } catch (e) { errors.push(`remote: ${e.message}`); }
     }
