@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { claudeSessions, codexSessions, detectSelf, home, piSessions, remoteClaudeSessions, resolve, send } from '../lib/friends.mjs';
+import { claudeSessions, codexSessions, detectSelf, home, piHosted, piSessions, remoteClaudeSessions, resolve, send } from '../lib/friends.mjs';
 
 const USAGE = `friends: message Claude Code, Codex and Pi sessions on this machine
 
@@ -13,6 +13,7 @@ const USAGE = `friends: message Claude Code, Codex and Pi sessions on this machi
 Targets: claude:<name|uuid>, codex:<thread uuid|name>, pi:<name|id>.
 A claude: target not found here is looked up on the ssh host FRIENDS_REMOTE_HOST when it is set,
 one way: no reply route back. "written"/"queued" is submission, not delivery.
+Pass --reply-to <your friends whoami> when you need an answer; without a route send warns "No reply route".
 --check resolves the target and reports permission uncertainty without reading stdin or sending.
 Claude sends warn before writing: its live inbound policy is unavailable through this transport.`;
 
@@ -45,6 +46,14 @@ async function main(argv) {
     for (const [name, list] of [['claude', claudeSessions], ['codex', codexSessions], ['pi', piSessions]]) {
       try { rows.push(...list()); } catch (error) { errors.push(`${name}: ${error.message}`); }
     }
+    // a Claude session a Pi session hosts is listed as that Pi session, the address that reaches it
+    let hosted = new Map();
+    try { hosted = piHosted(rows.filter((r) => r.harness === 'claude')); } catch (error) { errors.push(`pi hosts: ${error.message}`); }
+    for (const [inner, e] of hosted) {
+      const pi = rows.find((r) => r.harness === 'pi' && r.id === e.id);
+      if (pi) pi.inner = `claude:${inner}`;
+    }
+    rows.splice(0, rows.length, ...rows.filter((r) => !(r.harness === 'claude' && hosted.has(r.id) && rows.some((p) => p.inner === `claude:${r.id}`))));
     if (values.remote) {
       try { rows.push(...remoteClaudeSessions()); } catch (e) { errors.push(`remote: ${e.message}`); }
     }

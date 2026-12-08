@@ -126,8 +126,10 @@ describe('unreadable Codex state', () => {
       status: 'written', harness: 'claude', id: claudeId, name: 'Recipient', host: 'local', delivery: 'unconfirmed',
       permissionCheck: { status: 'unknown', senderMode: 'unknown', warning: expect.any(String) },
       messageId: expect.any(String), replyRoute: false,
+      noReplyRoute: `the sending session (codex:${codexId}) may not be able to receive messages.`,
     });
     expect(result.code).toBe(0);
+    expect(result.stderr).toContain('No reply route: the sending session');
     expect(result.stderr).toContain('SQLITE_CANTOPEN');
     expect(result.stderr).toContain('Sender permission mode and reply capability are unknown');
     expect(received).toHaveLength(1);
