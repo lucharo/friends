@@ -68,6 +68,10 @@ Look for `Hello from Claude` back in Codex; it may wait for the active turn to f
 
 Targets are `claude:<name|uuid>` and `codex:<thread uuid|name>`. friends finds the sender from its parent processes; `--reply-to <target>` overrides that, `--no-reply` drops it.
 
+An agent that wants an answer and was started for someone else (a delegated or scheduled agent) should pass its own route explicitly: run `friends whoami`, then `friends send <target> --reply-to <the target it printed>`. When friends cannot identify the sender and no `--reply-to` is given, `send` still writes the message but warns `No reply route` on stderr and sets `noReplyRoute` in its JSON result, and the recipient is told there is nowhere to answer.
+
+[Pi](https://github.com/badlogic/pi-mono) sessions running the cross-session messaging extension are `pi:<name|id>` targets. friends reads Pi's session registry from fluide's run folder first (`~/.fluide/run/xsm/sessions` on macOS) and then the older `~/.pi/xsm/sessions`, writes to the session's inbox and pokes its wake socket so it reads the message at once; `pickup: "rescan"` in the result means no wake socket answered and Pi reads its inbox on its next five-minute rescan. A Claude Code session that a Pi session runs is listed and reached as that Pi session (`via` names the `claude:` route you asked for): its own inbox socket is subject to Claude's inbound policy, which can hold a message unseen, while Pi's inbox is not, and `friends whoami` inside it prints the Pi session.
+
 If one harness cannot be read, `ls` still shows the others, reports `Inventory incomplete` on stderr and exits 1. Successful local `ls --json` remains an array; incomplete results use `{ "sessions": [...], "errors": [...] }`, also used by `--remote`. An unreadable Codex database names the path and suggests checking `CODEX_HOME` and directory/WAL/SHM access. A verified Codex ancestor can still send to Claude, but its permission mode and reply capability remain unknown, with a warning and no reply route. Direct Codex targets still fail until the state can be read.
 
 | Skill | What it does |
