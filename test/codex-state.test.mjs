@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -27,8 +27,9 @@ beforeAll(async () => {
   db.run('create table threads (id text, name text, title text, cwd text, source text, approval_mode text, archived integer)');
   db.run('insert into threads values (?, ?, ?, ?, ?, ?, 0)', [codexId, 'Sender', 'Fixture', root, 'cli', 'never']);
   db.close();
-  // Opening a directory as a database produces a real SQLITE_CANTOPEN, without touching live state.
-  mkdirSync(join(root, 'unavailable/state_5.sqlite'));
+  // A read-only open of a link to a missing file is a real SQLITE_CANTOPEN on macOS and Linux, without touching live
+  // state (a directory opened as a database is CANTOPEN on macOS but SQLITE_IOERR_READ on Linux).
+  symlinkSync(join(root, 'unavailable/missing.sqlite'), join(root, 'unavailable/state_5.sqlite'));
   writeFileSync(join(root, 'broken-claude/sessions'), 'not a registry directory');
   const socket = join(root, 'inbox.sock');
   server = createServer((connection) => {
