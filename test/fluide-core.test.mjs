@@ -153,7 +153,9 @@ describe('resolving a Pi target from core', () => {
   });
   test('a reply route names a session on this machine only', async () => {
     await expect(send(`pi:${LIVE}`, 'x', { replyTo: 'pi:0000a003' })).rejects.toThrow('No live session matches pi:0000a003');
+    await expect(send(`pi:${LIVE}`, 'x', { replyTo: 'pi:far one' })).rejects.toThrow('No live session matches pi:far one');
     expect(asked).toEqual([]);
+    expect((await resolve('pi:far one')).id).toBe(FAR);
   });
   test('an asleep session resolves; an archived one does not', async () => {
     expect((await resolve('pi:sleeper')).id).toBe(SLEEPY);
