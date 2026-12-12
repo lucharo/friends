@@ -221,6 +221,8 @@ describe('sending to a Pi session through core', () => {
     const out = await send(`pi:${LIVE}`, 'by hand', { noReply: true });
     expect(out).toMatchObject({ route: 'inbox' });
     expect(written(LIVE).map((m) => [m.id, m.kind])).toEqual([[out.messageId, 'message']]);
+    // an asleep session core would not wake reads it when it next wakes, not on a rescan
+    expect(await send(`pi:${SLEEPY}`, 'by hand', { noReply: true })).toMatchObject({ route: 'inbox', pickup: 'on-wake' });
   });
   test('a session on another machine gets a prompt through core, retried under the same item id after a lost answer', async () => {
     agent = (m) => (asked.length === 1 ? null : { ok: true, kept: true, itemId: m.item.id });

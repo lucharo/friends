@@ -15,7 +15,7 @@ Requires the `friends` CLI (`friends --help`). If it is missing, report that pre
    ```
 
    friends writes it to that session's inbox with a peer label and tells Pi to answer with its `send_message` tool, addressed to this session. If you want an answer, run `friends whoami` first and pass the target it prints as `--reply-to`: a delegated or scheduled agent is often not a session friends can find from its processes. A `No reply route` warning, or `noReplyRoute` in the result, means the answer has nowhere to go.
-3. Report **written**, not delivered. `pickup: "now"` means Pi was told to read its inbox at once, `"waking"` that fluide is starting the asleep session to read it, `"core"` that fluide core took it for another machine, and `"rescan"` within five minutes. An idle Pi starts a turn with the message, a busy one reads it after its current tool call, and its inbound setting may hold or refuse it. Only Pi's reply confirms delivery. Send once.
+3. Report **written**, not delivered. `pickup: "now"` means Pi was told to read its inbox at once, `"waking"` that fluide is starting the asleep session to read it, `"core"` that fluide core took it for another machine, `"rescan"` within five minutes, and `"on-wake"` once the asleep session next wakes. An idle Pi starts a turn with the message, a busy one reads it after its current tool call, and its inbound setting may hold or refuse it. Only Pi's reply confirms delivery. Send once.
 
 A `claude:` session that a Pi session runs is the same conversation: friends lists it as the Pi session and sends there (the result's `via` names the `claude:` target you gave).
 
