@@ -1,0 +1,3 @@
+[test]
+# every test file starts with fluide core's sockets pointed at nothing, so no test reaches the real app's core
+preload = ["./test/no-live-core.mjs"]
