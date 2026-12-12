@@ -229,6 +229,15 @@ describe('sending to a Pi session through core', () => {
     expect(asked.map((m) => [m.sessionId, m.item.kind, m.item.id])).toEqual([[FAR, 'prompt', out.messageId], [FAR, 'prompt', out.messageId]]);
     expect(asked[1].item.text).toEndWith('There is no reply route from here back to the sender: do not try to message it; tell the user if it needs a response.');
   });
+  test('a core that goes away after an unanswered call fails the send as maybe kept, and nothing is written by hand', async () => {
+    agent = () => { process.env.PI_FLUIDE_AGENT_SOCK = join(root, 'none.sock'); return null; };
+    try {
+      await expect(send(`pi:${FAR}`, 'x', { noReply: true })).rejects.toThrow('it may still have kept it');
+      process.env.PI_FLUIDE_AGENT_SOCK = AGENT;
+      await expect(send(`pi:${LIVE}`, 'x', { noReply: true })).rejects.toThrow('It may still have kept the message');
+      expect(inbox(LIVE)).toEqual([]);
+    } finally { process.env.PI_FLUIDE_AGENT_SOCK = AGENT; }
+  });
   test('with no core answering, a session on another machine cannot be reached', async () => {
     process.env.PI_FLUIDE_AGENT_SOCK = join(root, 'none.sock');
     try {
