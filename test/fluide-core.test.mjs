@@ -192,8 +192,8 @@ describe('sending to a Pi session through core', () => {
       return null;
     };
     const out = await send(`pi:${LIVE}`, 'once', { noReply: true });
-    expect(out).toMatchObject({ route: 'inbox', pickup: 'rescan' });
-    expect(inbox(LIVE)).toEqual([`${asked[0].item.at}-${out.messageId}.json.taking`]);
+    expect(out).toMatchObject({ route: 'core', pickup: 'rescan' });
+    expect([asked.length, inbox(LIVE)]).toEqual([1, [`${asked[0].item.at}-${out.messageId}.json.taking`]]);
   });
   test('mail Pi has already taken (its receipt) is not written again', async () => {
     agent = (m) => {
@@ -202,7 +202,17 @@ describe('sending to a Pi session through core', () => {
       return null;
     };
     await send(`pi:${LIVE}`, 'once', { noReply: true });
-    expect(inbox(LIVE)).toEqual([]);
+    expect([asked.length, inbox(LIVE)]).toEqual([1, []]);
+  });
+  test('a core that has not written the mail when it fails to answer is asked again under the same id, never by-passed', async () => {
+    agent = (m) => (asked.length === 1 ? null : { ok: true, kept: true, itemId: m.item.id, rung: true });
+    const out = await send(`pi:${LIVE}`, 'twice asked', { noReply: true });
+    expect(out).toMatchObject({ route: 'core', pickup: 'now' });
+    expect([asked.map((m) => m.item.id), inbox(LIVE)]).toEqual([[out.messageId, out.messageId], []]);
+  });
+  test('a core that never answers fails the send and friends writes nothing, since core may still write it', async () => {
+    await expect(send(`pi:${LIVE}`, 'lost', { noReply: true })).rejects.toThrow(/fluide core did not answer for pi:.*It may still have kept the message/);
+    expect([asked.length, asked[0].item.id === asked[1].item.id, inbox(LIVE)]).toEqual([2, true, []]);
   });
   test('a core that refuses the mail leaves it to friends, which writes it once', async () => {
     agent = () => ({ ok: false, kept: false, error: 'no' });
