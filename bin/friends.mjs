@@ -61,7 +61,7 @@ async function main(argv) {
     if (values.json) console.log(JSON.stringify(values.remote || errors.length ? { sessions: rows, errors } : rows, null, 2));
     else {
       let me;
-      try { me = detectSelf(); } catch (error) { errors.push(`sender: ${error.message}`); }
+      try { me = await detectSelf(); } catch (error) { errors.push(`sender: ${error.message}`); }
       console.log(table(rows, me));
     }
     for (const error of errors) console.error(`Inventory incomplete: ${error}`);
@@ -70,7 +70,7 @@ async function main(argv) {
   }
   if (cmd === 'whoami') {
     const { values } = parseArgs({ args: rest, options: { json: { type: 'boolean' } } });
-    const me = detectSelf();
+    const me = await detectSelf();
     if (values.json) return console.log(JSON.stringify(me));
     if (!me) { console.log('Not inside a Claude Code, Codex or Pi session that friends can identify.'); process.exitCode = 1; return; }
     return console.log(`${me.harness}:${me.id}  ${me.name ?? '(unnamed)'}  ${home(me.cwd ?? '')}`);

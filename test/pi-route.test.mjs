@@ -145,8 +145,8 @@ describe('a Claude session Pi hosts', () => {
     expect(out).toMatchObject({ harness: 'pi', id: HOST, via: `claude:${HOSTED}`, replyRoute: true });
     expect(readdirSync(join(XSM, 'inbox', HOST))).toHaveLength(1);
   });
-  test('run inside it, the sender is the Pi session', () => {
-    expect(detectSelf()).toMatchObject({ harness: 'pi', id: HOST, mode: 'bypass' });
+  test('run inside it, the sender is the Pi session', async () => {
+    expect(await detectSelf()).toMatchObject({ harness: 'pi', id: HOST, mode: 'bypass' });
   });
   test('when its Pi session is archived, neither the target nor a reply route through it is accepted', async () => {
     writeFileSync(join(XSM, 'archived.json'), JSON.stringify({ [HOST]: true }));

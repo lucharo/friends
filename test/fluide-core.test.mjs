@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
-import { piInventory, piSessions, resolve, send } from '../lib/friends.mjs';
+import { detectSelf, piInventory, piSessions, resolve, send } from '../lib/friends.mjs';
 import { probes } from '../lib/claude-procs.mjs';
 
 // short, so the sockets' paths stay under macOS's 103-byte limit
@@ -25,7 +25,7 @@ const LIST = [
   { id: FAR, name: 'far one', cwd: '/home/u/f', idle: true, archived: false, remote: true, host: 'gpu-box-3' },
   { id: SHELVED, name: 'shelved', cwd: '/w/x', idle: true, archived: true },
 ];
-const KEYS = ['HOME', 'PI_XSM_DIR', 'FLUIDE_CORE_SOCKET', 'PI_FLUIDE_AGENT_SOCK', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'FRIENDS_REMOTE_HOST', 'CLAUDE_PID', 'CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID'];
+const KEYS = ['HOME', 'PI_XSM_DIR', 'FLUIDE_CORE_SOCKET', 'PI_FLUIDE_AGENT_SOCK', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'FRIENDS_REMOTE_HOST', 'CLAUDE_PID', 'CLAUDE_CODE_SESSION_ID', 'CODEX_THREAD_ID', 'PI_SESSION_ID'];
 const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
 const savedPs = probes.ps;
 
@@ -151,6 +151,10 @@ describe('resolving a Pi target from core', () => {
     expect(await resolve(`pi:${FAR}`)).toMatchObject({ id: FAR, host: 'gpu-box-3' });
     await expect(resolve(`pi:${FAR_ID}@gpu-box-2`)).rejects.toThrow(/No live session/);
   });
+  test('a reply route names a session on this machine only', async () => {
+    await expect(send(`pi:${LIVE}`, 'x', { replyTo: 'pi:0000a003' })).rejects.toThrow('No live session matches pi:0000a003');
+    expect(asked).toEqual([]);
+  });
   test('an asleep session resolves; an archived one does not', async () => {
     expect((await resolve('pi:sleeper')).id).toBe(SLEEPY);
     await expect(resolve('pi:shelved')).rejects.toThrow('pi:shelved is archived');
@@ -218,5 +222,24 @@ describe('sending to a Pi session through core', () => {
     try {
       await expect(send(`pi:${FAR}`, 'x', { noReply: true })).rejects.toThrow('reached only through fluide core, and no fluide core answers');
     } finally { process.env.PI_FLUIDE_AGENT_SOCK = AGENT; }
+  });
+});
+
+describe('a sender in a Pi that writes no registry entry', () => {
+  // this process runs in a shell (its parent) under a Pi process; the Pi's PI_SESSION_ID reached the shell
+  const PI_PID = 424242;
+  beforeEach(() => { probes.ps = () => `${process.ppid} ${PI_PID} 0:01 ?? /bin/zsh\n${PI_PID} 1 0:02 ?? pi`; });
+  afterAll(() => { probes.ps = () => ''; delete process.env.PI_SESSION_ID; });
+  test('is the session core lists under the id its Pi exported', async () => {
+    process.env.PI_SESSION_ID = SLEEPY;
+    expect(await detectSelf()).toEqual({ harness: 'pi', id: SLEEPY, name: 'sleeper', cwd: '/w/s', mode: 'bypass', canReceive: true });
+    agent = (m) => ({ ok: true, kept: true, itemId: m.item.id, rung: true });
+    await send(`pi:${LIVE}`, 'from inside');
+    expect(asked[0].item.mail.from).toEqual({ id: `pi:${SLEEPY}`, name: 'sleeper', cwd: '/w/s' });
+  });
+  test('is no one when no Pi process runs above it, whatever PI_SESSION_ID says', async () => {
+    process.env.PI_SESSION_ID = SLEEPY;
+    probes.ps = () => `${process.ppid} 1 0:01 ?? /bin/zsh`;
+    expect(await detectSelf()).toBeNull();
   });
 });

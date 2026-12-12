@@ -2,9 +2,9 @@
 
 ## When a session runs `friends send`, how does it say who it is?
 
-It doesn't have to. friends walks up its own parent processes to the nearest Claude Code, Codex or Pi session (a Claude session record, a Pi registry entry, or a `codex` process with `CODEX_THREAD_ID`) and uses that session as the sender and reply address. `friends whoami` prints what it finds; `--reply-to <target>` overrides it, and the Pi extension always passes it.
+It doesn't have to. friends walks up its own parent processes to the nearest Claude Code, Codex or Pi session (a Claude session record, a Pi registry entry or, for a Pi that writes none, a `pi` process whose exported `PI_SESSION_ID` fluide core lists, or a `codex` process with `CODEX_THREAD_ID`) and uses that session as the sender and reply address. `friends whoami` prints what it finds; `--reply-to <target>` overrides it, and the Pi extension always passes it.
 
-_Sources: `lib/friends.mjs` `detectSelf`; tests "automatic sender detection". Created and verified 2026-10-14._
+_Sources: `lib/friends.mjs` `detectSelf`; tests "automatic sender detection" and "a sender in a Pi that writes no registry entry". Created 2026-10-14; updated 2026-12-12._
 
 ## What if Codex's state database cannot be opened?
 
