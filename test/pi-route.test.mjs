@@ -63,18 +63,18 @@ describe('the run folder (fluide-plugins#1923)', () => {
     expect(fluideRunDir({ HOME: own }, 'linux')).toBe(`/tmp/fluide-${process.getuid()}`);
     expect(fluideRunDir({ HOME: '/elsewhere' }, 'linux')).toBe(`/tmp/fluide-${process.getuid()}-${createHash('sha1').update('/elsewhere').digest('hex').slice(0, 8)}`);
   });
-  test('reads the run folder first, then the legacy one; by id the run folder wins', () => {
+  test('reads the run folder first, then the legacy one; by id the run folder wins', async () => {
     expect(piRegistryDirs()).toEqual([join(RUN, 'xsm', 'sessions'), join(XSM, 'sessions')]);
-    const rows = piSessions();
+    const rows = await piSessions();
     expect(rows.find((r) => r.id === BOTH).name).toBe('run-copy');
     expect(rows.find((r) => r.id === OLD).name).toBe('legacy-only');
-    expect(resolve('pi:run-copy').id).toBe(BOTH);
+    expect((await resolve('pi:run-copy')).id).toBe(BOTH);
   });
-  test('a run folder open to others is not read', () => {
+  test('a run folder open to others is not read', async () => {
     chmodSync(RUN, 0o755);
     try {
       expect(piRegistryDirs()).toEqual([join(XSM, 'sessions')]);
-      expect(piSessions().find((r) => r.id === BOTH).name).toBe('legacy-copy');
+      expect((await piSessions()).find((r) => r.id === BOTH).name).toBe('legacy-copy');
     } finally { chmodSync(RUN, 0o700); }
   });
   test('PI_XSM_DIR keeps everything in that folder', () => {
@@ -137,8 +137,8 @@ describe('a Claude session Pi hosts', () => {
     probes.ps = () => `${process.ppid} ${pi.pid} 0:01 ?? /usr/local/bin/claude\n${pi.pid} 1 0:02 ?? pi`;
   });
   afterAll(() => { probes.ps = () => ''; pi.kill(); });
-  test('a claude: target for it resolves to the Pi session, naming the route it came by', () => {
-    expect(resolve(`claude:${HOSTED}`)).toMatchObject({ harness: 'pi', id: HOST, via: `claude:${HOSTED}` });
+  test('a claude: target for it resolves to the Pi session, naming the route it came by', async () => {
+    expect(await resolve(`claude:${HOSTED}`)).toMatchObject({ harness: 'pi', id: HOST, via: `claude:${HOSTED}` });
   });
   test('sending to it writes the Pi inbox, not the inner socket', async () => {
     const out = await send(`claude:${HOSTED}`, 'hello', { replyTo: `pi:${OLD}` });
@@ -151,15 +151,15 @@ describe('a Claude session Pi hosts', () => {
   test('when its Pi session is archived, neither the target nor a reply route through it is accepted', async () => {
     writeFileSync(join(XSM, 'archived.json'), JSON.stringify({ [HOST]: true }));
     try {
-      expect(() => resolve(`claude:${HOSTED}`)).toThrow(`runs in Pi session pi:${HOST}, which is archived`);
+      await expect(resolve(`claude:${HOSTED}`)).rejects.toThrow(`runs in Pi session pi:${HOST}, which is archived`);
       await expect(send(`pi:${OLD}`, 'x', { replyTo: `claude:${HOSTED}` })).rejects.toThrow(/archived/);
     } finally { unlinkSync(join(XSM, 'archived.json')); }
   });
-  test('a hosted session whose own inbox is gone still reaches its Pi session', () => {
+  test('a hosted session whose own inbox is gone still reaches its Pi session', async () => {
     const rec = join(root, 'claude', 'sessions', `${process.ppid}.json`);
     const before = readFileSync(rec, 'utf8');
     writeFileSync(rec, JSON.stringify({ ...JSON.parse(before), messagingSocketPath: null }));
-    try { expect(resolve(`claude:${HOSTED}`)).toMatchObject({ harness: 'pi', id: HOST }); } finally { writeFileSync(rec, before); }
+    try { expect(await resolve(`claude:${HOSTED}`)).toMatchObject({ harness: 'pi', id: HOST }); } finally { writeFileSync(rec, before); }
   });
   test('ls folds every hosted Claude session into its Pi row, and keeps one whose Pi is not listed', () => {
     const rows = [

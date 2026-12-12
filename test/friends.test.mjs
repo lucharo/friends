@@ -83,31 +83,31 @@ describe('targets', () => {
     expect(() => parseTarget('bob')).toThrow(/claude:<name\|uuid>/);
     expect(() => parseTarget('claude:@')).toThrow(/names no session/);
   });
-  test('resolve Pi by name, short id, and refuse ambiguity', () => {
-    expect(resolve('pi:alpha').id).toBe(PI_ID);
-    expect(resolve(`pi:${piShort(PI_ID)}`).id).toBe(PI_ID);
-    expect(() => resolve('pi:twin')).toThrow(/ambiguous/);
-    expect(() => resolve('pi:----')).toThrow(/No live session/);
+  test('resolve Pi by name, short id, and refuse ambiguity', async () => {
+    expect((await resolve('pi:alpha')).id).toBe(PI_ID);
+    expect((await resolve(`pi:${piShort(PI_ID)}`)).id).toBe(PI_ID);
+    await expect(resolve('pi:twin')).rejects.toThrow(/ambiguous/);
+    await expect(resolve('pi:----')).rejects.toThrow(/No live session/);
   });
-  test('resolve Claude by name or uuid prefix; no remote lookup when disabled', () => {
-    expect(resolve('claude:test claude').id).toBe(CLAUDE_ID);
-    expect(resolve('claude:11111111').id).toBe(CLAUDE_ID);
-    expect(() => resolve('claude:nobody')).toThrow(/No live session/);
+  test('resolve Claude by name or uuid prefix; no remote lookup when disabled', async () => {
+    expect((await resolve('claude:test claude')).id).toBe(CLAUDE_ID);
+    expect((await resolve('claude:11111111')).id).toBe(CLAUDE_ID);
+    await expect(resolve('claude:nobody')).rejects.toThrow(/No live session/);
   });
-  test('Codex: open threads list; exec runs cannot receive', () => {
+  test('Codex: open threads list; exec runs cannot receive', async () => {
     expect(codexSessions().map((s) => s.id).sort()).toEqual([CODEX_ID, UNNAMED_ID, CLASH_ID].sort());
-    expect(resolve(`codex:${CODEX_ID}`).id).toBe(CODEX_ID);
-    expect(resolve('codex:01a13609-bc70').id).toBe(CODEX_ID);
+    expect((await resolve(`codex:${CODEX_ID}`)).id).toBe(CODEX_ID);
+    expect((await resolve('codex:01a13609-bc70')).id).toBe(CODEX_ID);
     // an unnamed thread is listed by its title's first line, and that name resolves
     expect(codexSessions().find((s) => s.id === UNNAMED_ID).name).toBe('Fix the flaky test');
-    expect(resolve('codex:fix the flaky test').id).toBe(UNNAMED_ID);
-    expect(() => resolve('codex:batch')).toThrow(/exec/);
-    expect(() => resolve(`codex:${ARCHIVED_ID}`)).toThrow(`codex:${ARCHIVED_ID} is archived, so codex queue refuses it. Ask before running \`codex unarchive ${ARCHIVED_ID}\`.`);
+    expect((await resolve('codex:fix the flaky test')).id).toBe(UNNAMED_ID);
+    await expect(resolve('codex:batch')).rejects.toThrow(/exec/);
+    await expect(resolve(`codex:${ARCHIVED_ID}`)).rejects.toThrow(`codex:${ARCHIVED_ID} is archived, so codex queue refuses it. Ask before running \`codex unarchive ${ARCHIVED_ID}\`.`);
   });
-  test('Codex: a named thread and an unnamed one titled the same are ambiguous; LIKE wildcards match nothing', () => {
-    expect(() => resolve('codex:reviewer')).toThrow(/ambiguous/);
-    expect(() => resolve('codex:%%%%%%%%')).toThrow(/No live session/);
-    expect(() => resolve('codex:01a1360_')).toThrow(/No live session/);
+  test('Codex: a named thread and an unnamed one titled the same are ambiguous; LIKE wildcards match nothing', async () => {
+    await expect(resolve('codex:reviewer')).rejects.toThrow(/ambiguous/);
+    await expect(resolve('codex:%%%%%%%%')).rejects.toThrow(/No live session/);
+    await expect(resolve('codex:01a1360_')).rejects.toThrow(/No live session/);
   });
 });
 
@@ -346,11 +346,11 @@ describe('Claude sessions without a session record', () => {
     expect(lsofCalls).toEqual([[900001, 900002, 900003, 900007]]);
   });
 
-  test('resolve finds it by title and by uuid and says why it cannot receive', () => {
+  test('resolve finds it by title and by uuid and says why it cannot receive', async () => {
     procs = defaultProcs(); files = defaultFiles(); install();
     const why = (t) => `${t} is live (disk-cleanup-emergency ${U1} (/tmp/u), pid 900001) but cannot receive: ${NO_RECORD}${INFERRED}`;
-    expect(() => resolve('claude:disk-cleanup-emergency')).toThrow(why('claude:disk-cleanup-emergency'));
-    expect(() => resolve(`claude:${U1}`)).toThrow(why(`claude:${U1}`));
+    await expect(resolve('claude:disk-cleanup-emergency')).rejects.toThrow(why('claude:disk-cleanup-emergency'));
+    await expect(resolve(`claude:${U1}`)).rejects.toThrow(why(`claude:${U1}`));
   });
 
   test('two record-less terminal sessions in one directory: both sessions listed, neither pinned to a pid', () => {
@@ -368,7 +368,7 @@ describe('Claude sessions without a session record', () => {
     procs = [[900006, '01:00', 'ttys006', CLI]];
     files = { 900006: { cwd: '/tmp/w', reg: [join(projects(), '-tmp-w', `${W1}.jsonl`)], unix: [join(root, 'socks', 'other.sock'), join(root, 'socks', '900006.sock')] } };
     install();
-    const row = resolve('claude:socketed');
+    const row = await resolve('claude:socketed');
     expect(row).toEqual({ ...base, name: 'socketed', id: W1, cwd: '/tmp/w', canReceive: true, pid: 900006, match: 'open-transcript', messagingSocketPath: join(root, 'socks', '900006.sock') });
     const out = await send('claude:socketed', 'via socket', { replyTo: `pi:${PI_ID}` });
     expect(out).toMatchObject({ status: 'written', harness: 'claude', id: W1, replyRoute: true });

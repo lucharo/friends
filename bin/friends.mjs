@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { claudeSessions, codexSessions, detectSelf, foldPiHosted, home, piSessions, remoteClaudeSessions, resolve, send } from '../lib/friends.mjs';
+import { claudeSessions, codexSessions, detectSelf, foldPiHosted, home, piInventory, remoteClaudeSessions, resolve, send } from '../lib/friends.mjs';
 
 const USAGE = `friends: message Claude Code, Codex and Pi sessions on this machine
 
@@ -10,7 +10,7 @@ const USAGE = `friends: message Claude Code, Codex and Pi sessions on this machi
   friends whoami [--json]            the session this command runs in, i.e. your reply route
   friends resolve <target> [--local] the one live session a target names, as JSON (or why not)
 
-Targets: claude:<name|uuid>, codex:<thread uuid|name>, pi:<name|id>.
+Targets: claude:<name|uuid>, codex:<thread uuid|name>, pi:<name|id> (pi:<id>@<host> for one on another machine).
 A claude: target not found here is looked up on the ssh host FRIENDS_REMOTE_HOST when it is set,
 one way: no reply route back. "written"/"queued" is submission, not delivery.
 Pass --reply-to <your friends whoami> when you need an answer; without a route send warns "No reply route".
@@ -27,10 +27,11 @@ function table(rows, me) {
     cut(r.name ?? '(unnamed)', 48),
     r.id,
     home(r.cwd ?? ''),
-    (r.canReceive ? 'yes' : r.registered === false ? 'no*' : 'no') + (me && me.harness === r.harness && me.id === r.id ? ' (you)' : ''),
+    (r.canReceive ? 'yes' : r.registered === false ? 'no*' : 'no') + (r.status === 'asleep' ? ', asleep' : '') + (me && me.harness === r.harness && me.id === r.id ? ' (you)' : ''),
   ]);
   const head = ['HARNESS', 'NAME', 'ID', 'CWD', 'RECEIVE'];
   let note = cells.some((c) => c[1].endsWith('…')) ? '\nNames ending in … are cut; target those sessions by id.' : '';
+  if (rows.some((r) => r.status === 'asleep')) note += '\nasleep: a Pi session fluide put to sleep; a message wakes it.';
   if (rows.some((r) => r.registered === false && !r.canReceive)) note += '\nno*: a live Claude session Claude Code wrote no session record for, so it has no inbox; found from its process and transcript.';
   const width = head.map((h, i) => Math.max(h.length, ...cells.map((c) => c[i].length)));
   return [head, ...cells].map((c) => c.map((v, i) => (i === c.length - 1 ? v : v.padEnd(width[i]))).join('  ')).join('\n') + note;
@@ -43,9 +44,15 @@ async function main(argv) {
     const { values } = parseArgs({ args: rest, options: { json: { type: 'boolean' }, remote: { type: 'boolean' } } });
     const rows = [];
     const errors = [];
-    for (const [name, list] of [['claude', claudeSessions], ['codex', codexSessions], ['pi', piSessions]]) {
+    for (const [name, list] of [['claude', claudeSessions], ['codex', codexSessions]]) {
       try { rows.push(...list()); } catch (error) { errors.push(`${name}: ${error.message}`); }
     }
+    // Pi rows still come back from the registry when fluide core's list fails
+    try {
+      const pi = await piInventory();
+      rows.push(...pi.rows);
+      if (pi.error) errors.push(`pi: ${pi.error}`);
+    } catch (error) { errors.push(`pi: ${error.message}`); }
     // a Claude session a Pi session hosts is listed as that Pi session, the address that reaches it
     try { rows.splice(0, rows.length, ...foldPiHosted(rows)); } catch (error) { errors.push(`pi hosts: ${error.message}`); }
     if (values.remote) {
@@ -71,7 +78,7 @@ async function main(argv) {
   if (cmd === 'resolve') {
     const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { local: { type: 'boolean' } } });
     if (positionals.length !== 1) throw new Error('Give exactly one target: friends resolve <target>');
-    return console.log(JSON.stringify(resolve(positionals[0], { remote: !values.local })));
+    return console.log(JSON.stringify(await resolve(positionals[0], { remote: !values.local })));
   }
   if (cmd === 'send') {
     const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: {
