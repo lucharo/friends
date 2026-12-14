@@ -178,8 +178,12 @@ describe('resolving a Pi target from core', () => {
     try {
       expect((await resolve('pi:reg-slug')).id).toBe(REG);
       expect((await resolve('pi:reg-old')).id).toBe(REG);
+      // core's row for a session wins, and keeps the names only its registry entry has
+      writeFileSync(join(XSM, 'sessions', `${LIVE}.json`), JSON.stringify({ id: LIVE, name: 'lane a (registry)', cwd: '/w/r', pid: process.pid, lastSeen: Date.now(), idle: true, aliases: ['lane-old'] }));
+      expect(await resolve('pi:lane-old')).toMatchObject({ id: LIVE, source: 'core', names: ['lane-old'] });
     } finally {
       rmSync(file);
+      writeFileSync(join(XSM, 'sessions', `${LIVE}.json`), JSON.stringify({ id: LIVE, name: 'lane a (registry)', cwd: '/w/r', pid: process.pid, lastSeen: Date.now(), idle: true }));
     }
   });
   test('an asleep session resolves; an archived one does not', async () => {
@@ -297,7 +301,7 @@ describe("finding core's client socket", () => {
     const dir = mkdtempSync('/tmp/frs-');
     try {
       const env = { HOME: join(dir, 'home'), PI_FLUIDE_AGENT_SOCK: join(dir, 'link', 'agent.sock') };
-      expect(coreSocketPath(env)).toBe(join(dir, 'home', '.pi', 'fluide', 'core', 'core.sock'));
+      expect(coreSocketPath(env)).toBe(coreSocketPath({ HOME: env.HOME })); // none there: the usual places, as before
       mkdirSync(join(dir, 'link'));
       writeFileSync(join(dir, 'link', 'core.sock'), '');
       expect(coreSocketPath(env)).toBe(join(dir, 'link', 'core.sock'));
