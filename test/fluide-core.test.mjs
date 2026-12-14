@@ -113,7 +113,7 @@ describe("core's session list", () => {
   test('lists every session core lists, asleep and on other machines included, one row per id with the registry', async () => {
     const rows = await piSessions();
     expect(rows).toEqual([
-      { harness: 'pi', name: 'lane a', id: LIVE, cwd: '/w/a', host: 'local', canReceive: true, status: 'working', source: 'core', pid: process.pid },
+      { harness: 'pi', name: 'lane a', id: LIVE, cwd: '/w/a', host: 'local', canReceive: true, status: 'working', source: 'core', pid: process.pid, names: ['lane a (registry)'] },
       { harness: 'pi', name: 'sleeper', id: SLEEPY, cwd: '/w/s', host: 'local', canReceive: true, status: 'asleep', source: 'core' },
       { harness: 'pi', name: 'far one', id: FAR, cwd: '/home/u/f', host: 'gpu-box-3', canReceive: true, status: 'idle', source: 'core' },
       { harness: 'pi', name: 'shelved', id: SHELVED, cwd: '/w/x', host: 'local', canReceive: false, status: 'idle', source: 'core' },
@@ -169,7 +169,9 @@ describe('resolving a Pi target from core', () => {
     expect((await resolve('pi:sleeper')).id).toBe(SLEEPY);
     const row = (await piSessions()).find((r) => r.id === SLUG);
     expect(row.names).toEqual(['canary-old', 'fr-canary-21']);
-    expect((await piSessions()).find((r) => r.id === LIVE).names).toBeUndefined();
+    // the registry's own title for a session core names otherwise is one of its names
+    expect((await piSessions()).find((r) => r.id === LIVE).names).toEqual(['lane a (registry)']);
+    expect((await piSessions()).find((r) => r.id === SLEEPY).names).toBeUndefined();
   });
   test("an older Pi's registry entry resolves by its start name and former names too", async () => {
     const REG = '01a30000-0000-7000-8000-00000000a008';
@@ -180,7 +182,10 @@ describe('resolving a Pi target from core', () => {
       expect((await resolve('pi:reg-old')).id).toBe(REG);
       // core's row for a session wins, and keeps the names only its registry entry has
       writeFileSync(join(XSM, 'sessions', `${LIVE}.json`), JSON.stringify({ id: LIVE, name: 'lane a (registry)', cwd: '/w/r', pid: process.pid, lastSeen: Date.now(), idle: true, aliases: ['lane-old'] }));
-      expect(await resolve('pi:lane-old')).toMatchObject({ id: LIVE, source: 'core', names: ['lane-old'] });
+      expect(await resolve('pi:lane-old')).toMatchObject({ id: LIVE, source: 'core' });
+      // a registry title that is also its start name, under another title in core, still names it
+      writeFileSync(join(XSM, 'sessions', `${LIVE}.json`), JSON.stringify({ id: LIVE, name: 'lane-w', cwd: '/w/r', pid: process.pid, lastSeen: Date.now(), idle: true, tmux: 'pi-lane-w' }));
+      expect(await resolve('pi:lane-w')).toMatchObject({ id: LIVE, name: 'lane a', source: 'core' });
     } finally {
       rmSync(file);
       writeFileSync(join(XSM, 'sessions', `${LIVE}.json`), JSON.stringify({ id: LIVE, name: 'lane a (registry)', cwd: '/w/r', pid: process.pid, lastSeen: Date.now(), idle: true }));
