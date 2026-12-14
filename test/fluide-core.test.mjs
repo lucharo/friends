@@ -157,6 +157,19 @@ describe('resolving a Pi target from core', () => {
     expect(asked).toEqual([]);
     expect((await resolve('pi:far one')).id).toBe(FAR);
   });
+  test("a session's start name (its tmux pi-<name>) and former names resolve it, as Pi's send_message reads them; its title first", async () => {
+    const SLUG = '01a30000-0000-7000-8000-00000000a006';
+    core.list = [...LIST, { id: SLUG, name: 'Throwaway: canary (#21)', cwd: '/w/c', idle: true, archived: false, tmux: 'pi-fr-canary-21', aliases: ['canary-old'] },
+      { id: SHELVED.replace('a004', 'a007'), name: 'other', cwd: '/w/o', idle: true, archived: false, tmux: 'pi-sleeper' }];
+    expect((await resolve('pi:fr-canary-21')).id).toBe(SLUG);
+    expect((await resolve('pi:Canary-Old')).id).toBe(SLUG);
+    expect((await resolve('pi:Throwaway: canary (#21)')).id).toBe(SLUG);
+    // a title wins over another session's start name
+    expect((await resolve('pi:sleeper')).id).toBe(SLEEPY);
+    const row = (await piSessions()).find((r) => r.id === SLUG);
+    expect(row.names).toEqual(['canary-old', 'fr-canary-21']);
+    expect((await piSessions()).find((r) => r.id === LIVE).names).toBeUndefined();
+  });
   test('an asleep session resolves; an archived one does not', async () => {
     expect((await resolve('pi:sleeper')).id).toBe(SLEEPY);
     await expect(resolve('pi:shelved')).rejects.toThrow('pi:shelved is archived');
