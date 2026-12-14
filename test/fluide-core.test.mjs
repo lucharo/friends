@@ -6,6 +6,7 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { detectSelf, piInventory, piSessions, resolve, send } from '../lib/friends.mjs';
 import { probes } from '../lib/claude-procs.mjs';
+import { coreSocketPath } from '../lib/fluide-core.mjs';
 
 // short, so the sockets' paths stay under macOS's 103-byte limit
 const root = mkdtempSync('/tmp/frc-');
@@ -112,7 +113,7 @@ describe("core's session list", () => {
   test('lists every session core lists, asleep and on other machines included, one row per id with the registry', async () => {
     const rows = await piSessions();
     expect(rows).toEqual([
-      { harness: 'pi', name: 'lane a', id: LIVE, cwd: '/w/a', host: 'local', canReceive: true, status: 'working', source: 'core', pid: process.pid },
+      { harness: 'pi', name: 'lane a', id: LIVE, cwd: '/w/a', host: 'local', canReceive: true, status: 'working', source: 'core', pid: process.pid, names: ['lane a (registry)'] },
       { harness: 'pi', name: 'sleeper', id: SLEEPY, cwd: '/w/s', host: 'local', canReceive: true, status: 'asleep', source: 'core' },
       { harness: 'pi', name: 'far one', id: FAR, cwd: '/home/u/f', host: 'gpu-box-3', canReceive: true, status: 'idle', source: 'core' },
       { harness: 'pi', name: 'shelved', id: SHELVED, cwd: '/w/x', host: 'local', canReceive: false, status: 'idle', source: 'core' },
@@ -156,6 +157,39 @@ describe('resolving a Pi target from core', () => {
     await expect(send(`pi:${LIVE}`, 'x', { replyTo: 'pi:far one' })).rejects.toThrow('No live session matches pi:far one');
     expect(asked).toEqual([]);
     expect((await resolve('pi:far one')).id).toBe(FAR);
+  });
+  test("a session's start name (its tmux pi-<name>) and former names resolve it, as Pi's send_message reads them; its title first", async () => {
+    const SLUG = '01a30000-0000-7000-8000-00000000a006';
+    core.list = [...LIST, { id: SLUG, name: 'Throwaway: canary (#21)', cwd: '/w/c', idle: true, archived: false, tmux: 'pi-fr-canary-21', aliases: ['canary-old'] },
+      { id: SHELVED.replace('a004', 'a007'), name: 'other', cwd: '/w/o', idle: true, archived: false, tmux: 'pi-sleeper' }];
+    expect((await resolve('pi:fr-canary-21')).id).toBe(SLUG);
+    expect((await resolve('pi:Canary-Old')).id).toBe(SLUG);
+    expect((await resolve('pi:Throwaway: canary (#21)')).id).toBe(SLUG);
+    // a title wins over another session's start name
+    expect((await resolve('pi:sleeper')).id).toBe(SLEEPY);
+    const row = (await piSessions()).find((r) => r.id === SLUG);
+    expect(row.names).toEqual(['canary-old', 'fr-canary-21']);
+    // the registry's own title for a session core names otherwise is one of its names
+    expect((await piSessions()).find((r) => r.id === LIVE).names).toEqual(['lane a (registry)']);
+    expect((await piSessions()).find((r) => r.id === SLEEPY).names).toBeUndefined();
+  });
+  test("an older Pi's registry entry resolves by its start name and former names too", async () => {
+    const REG = '01a30000-0000-7000-8000-00000000a008';
+    const file = join(XSM, 'sessions', `${REG}.json`);
+    writeFileSync(file, JSON.stringify({ id: REG, name: 'registry only', cwd: '/w/g', pid: process.pid, lastSeen: Date.now(), idle: true, tmux: 'pi-reg-slug', aliases: ['reg-old'] }));
+    try {
+      expect((await resolve('pi:reg-slug')).id).toBe(REG);
+      expect((await resolve('pi:reg-old')).id).toBe(REG);
+      // core's row for a session wins, and keeps the names only its registry entry has
+      writeFileSync(join(XSM, 'sessions', `${LIVE}.json`), JSON.stringify({ id: LIVE, name: 'lane a (registry)', cwd: '/w/r', pid: process.pid, lastSeen: Date.now(), idle: true, aliases: ['lane-old'] }));
+      expect(await resolve('pi:lane-old')).toMatchObject({ id: LIVE, source: 'core' });
+      // a registry title that is also its start name, under another title in core, still names it
+      writeFileSync(join(XSM, 'sessions', `${LIVE}.json`), JSON.stringify({ id: LIVE, name: 'lane-w', cwd: '/w/r', pid: process.pid, lastSeen: Date.now(), idle: true, tmux: 'pi-lane-w' }));
+      expect(await resolve('pi:lane-w')).toMatchObject({ id: LIVE, name: 'lane a', source: 'core' });
+    } finally {
+      rmSync(file);
+      writeFileSync(join(XSM, 'sessions', `${LIVE}.json`), JSON.stringify({ id: LIVE, name: 'lane a (registry)', cwd: '/w/r', pid: process.pid, lastSeen: Date.now(), idle: true }));
+    }
   });
   test('an asleep session resolves; an archived one does not', async () => {
     expect((await resolve('pi:sleeper')).id).toBe(SLEEPY);
@@ -264,5 +298,21 @@ describe('a sender in a Pi that writes no registry entry', () => {
     process.env.PI_SESSION_ID = SLEEPY;
     probes.ps = () => `${process.ppid} 1 0:01 ?? /bin/zsh`;
     expect(await detectSelf()).toBeNull();
+  });
+});
+
+describe("finding core's client socket", () => {
+  test("a core socket beside the agent socket a Pi was given is that core's (a computer whose core is linked from another)", () => {
+    const dir = mkdtempSync('/tmp/frs-');
+    try {
+      const env = { HOME: join(dir, 'home'), PI_FLUIDE_AGENT_SOCK: join(dir, 'link', 'agent.sock') };
+      expect(coreSocketPath(env)).toBe(coreSocketPath({ HOME: env.HOME })); // none there: the usual places, as before
+      mkdirSync(join(dir, 'link'));
+      writeFileSync(join(dir, 'link', 'core.sock'), '');
+      expect(coreSocketPath(env)).toBe(join(dir, 'link', 'core.sock'));
+      expect(coreSocketPath({ ...env, FLUIDE_CORE_SOCKET: '/x/core.sock' })).toBe('/x/core.sock');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
