@@ -6,6 +6,7 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { detectSelf, piInventory, piSessions, resolve, send } from '../lib/friends.mjs';
 import { probes } from '../lib/claude-procs.mjs';
+import { coreSocketPath } from '../lib/fluide-core.mjs';
 
 // short, so the sockets' paths stay under macOS's 103-byte limit
 const root = mkdtempSync('/tmp/frc-');
@@ -170,6 +171,17 @@ describe('resolving a Pi target from core', () => {
     expect(row.names).toEqual(['canary-old', 'fr-canary-21']);
     expect((await piSessions()).find((r) => r.id === LIVE).names).toBeUndefined();
   });
+  test("an older Pi's registry entry resolves by its start name and former names too", async () => {
+    const REG = '01a30000-0000-7000-8000-00000000a008';
+    const file = join(XSM, 'sessions', `${REG}.json`);
+    writeFileSync(file, JSON.stringify({ id: REG, name: 'registry only', cwd: '/w/g', pid: process.pid, lastSeen: Date.now(), idle: true, tmux: 'pi-reg-slug', aliases: ['reg-old'] }));
+    try {
+      expect((await resolve('pi:reg-slug')).id).toBe(REG);
+      expect((await resolve('pi:reg-old')).id).toBe(REG);
+    } finally {
+      rmSync(file);
+    }
+  });
   test('an asleep session resolves; an archived one does not', async () => {
     expect((await resolve('pi:sleeper')).id).toBe(SLEEPY);
     await expect(resolve('pi:shelved')).rejects.toThrow('pi:shelved is archived');
@@ -277,5 +289,21 @@ describe('a sender in a Pi that writes no registry entry', () => {
     process.env.PI_SESSION_ID = SLEEPY;
     probes.ps = () => `${process.ppid} 1 0:01 ?? /bin/zsh`;
     expect(await detectSelf()).toBeNull();
+  });
+});
+
+describe("finding core's client socket", () => {
+  test("a core socket beside the agent socket a Pi was given is that core's (a computer whose core is linked from another)", () => {
+    const dir = mkdtempSync('/tmp/frs-');
+    try {
+      const env = { HOME: join(dir, 'home'), PI_FLUIDE_AGENT_SOCK: join(dir, 'link', 'agent.sock') };
+      expect(coreSocketPath(env)).toBe(join(dir, 'home', '.pi', 'fluide', 'core', 'core.sock'));
+      mkdirSync(join(dir, 'link'));
+      writeFileSync(join(dir, 'link', 'core.sock'), '');
+      expect(coreSocketPath(env)).toBe(join(dir, 'link', 'core.sock'));
+      expect(coreSocketPath({ ...env, FLUIDE_CORE_SOCKET: '/x/core.sock' })).toBe('/x/core.sock');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
