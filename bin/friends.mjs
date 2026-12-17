@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { answerOverSsh, claudeSessions, codexSessions, detectSelf, foldPiHosted, home, piInventory, remoteClaudeSessions, remoteCodexSessions, resolve, send } from '../lib/friends.mjs';
+import { answerOverSsh, claudeSessions, codexSessions, detectSelf, foldPiHosted, home, piInventory, remoteClaudeSessions, remoteHost, remoteCodexSessions, resolve, send } from '../lib/friends.mjs';
 
 const USAGE = `friends: message Claude Code, Codex and Pi sessions on this machine
 
@@ -11,7 +11,8 @@ const USAGE = `friends: message Claude Code, Codex and Pi sessions on this machi
   friends resolve <target> [--local] the one live session a target names, as JSON (or why not)
 
 Targets: claude:<name|uuid>, codex:<thread uuid|name>, pi:<name|id> (pi:<id>@<host> for one on another machine).
-A claude: or codex: target not found here is looked up on the ssh host FRIENDS_REMOTE_HOST when it is set.
+A claude: or codex: target not found here is looked up on the other computer: the ssh host FRIENDS_REMOTE_HOST
+names, else the first line of ~/.config/friends/remote-host. friends ls says which one it uses.
 Claude there gets no reply route; Codex gets one when friends there can reach this session.
 Run friends where your session runs, not through ssh: it finds the sender from its parent processes.
 "written"/"queued" is submission, not delivery.
@@ -62,11 +63,13 @@ async function main(argv) {
         try { rows.push(...list()); } catch (e) { errors.push(`remote: ${e.message}`); }
       }
     }
-    if (values.json) console.log(JSON.stringify(values.remote || errors.length ? { sessions: rows, errors } : rows, null, 2));
+    const other = remoteHost();
+    if (values.json) console.log(JSON.stringify(values.remote || errors.length ? { sessions: rows, errors, ...(values.remote && { remote: other }) } : rows, null, 2));
     else {
       let me;
       try { me = await detectSelf(); } catch (error) { errors.push(`sender: ${error.message}`); }
       console.log(table(rows, me));
+      if (other.host) console.log(`Other computer: ${other.host}, from ${other.from}${values.remote ? '.' : '; `friends ls --remote` lists its sessions.'}`);
     }
     for (const error of errors) console.error(`Inventory incomplete: ${error}`);
     if (errors.length) process.exitCode = 1;
