@@ -1,18 +1,20 @@
 #!/usr/bin/env bun
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { claudeSessions, codexSessions, detectSelf, foldPiHosted, home, piInventory, remoteClaudeSessions, resolve, send } from '../lib/friends.mjs';
+import { answerOverSsh, claudeSessions, codexSessions, detectSelf, foldPiHosted, home, piInventory, remoteClaudeSessions, remoteCodexSessions, resolve, send } from '../lib/friends.mjs';
 
 const USAGE = `friends: message Claude Code, Codex and Pi sessions on this machine
 
-  friends ls [--json] [--remote]     live sessions (--remote adds Claude sessions on the ssh host)
+  friends ls [--json] [--remote]     live sessions (--remote adds Claude and Codex sessions on the ssh host)
   friends send <target> [--check] [--reply-to <target>] [--no-reply] [--from-mode prompting|bypass] [--local] < message
   friends whoami [--json]            the session this command runs in, i.e. your reply route
   friends resolve <target> [--local] the one live session a target names, as JSON (or why not)
 
 Targets: claude:<name|uuid>, codex:<thread uuid|name>, pi:<name|id> (pi:<id>@<host> for one on another machine).
-A claude: target not found here is looked up on the ssh host FRIENDS_REMOTE_HOST when it is set,
-one way: no reply route back. "written"/"queued" is submission, not delivery.
+A claude: or codex: target not found here is looked up on the ssh host FRIENDS_REMOTE_HOST when it is set.
+Claude there gets no reply route; Codex gets one when friends there can reach this session.
+Run friends where your session runs, not through ssh: it finds the sender from its parent processes.
+"written"/"queued" is submission, not delivery.
 Pass --reply-to <your friends whoami> when you need an answer; without a route send warns "No reply route".
 --check resolves the target and reports permission uncertainty without reading stdin or sending.
 Claude sends warn before writing: its live inbound policy is unavailable through this transport.`;
@@ -56,7 +58,9 @@ async function main(argv) {
     // a Claude session a Pi session hosts is listed as that Pi session, the address that reaches it
     try { rows.splice(0, rows.length, ...foldPiHosted(rows)); } catch (error) { errors.push(`pi hosts: ${error.message}`); }
     if (values.remote) {
-      try { rows.push(...remoteClaudeSessions()); } catch (e) { errors.push(`remote: ${e.message}`); }
+      for (const list of [remoteClaudeSessions, remoteCodexSessions]) {
+        try { rows.push(...list()); } catch (e) { errors.push(`remote: ${e.message}`); }
+      }
     }
     if (values.json) console.log(JSON.stringify(values.remote || errors.length ? { sessions: rows, errors } : rows, null, 2));
     else {
@@ -89,6 +93,12 @@ async function main(argv) {
       replyTo: values['reply-to'], noReply: values['no-reply'], mode: values['from-mode'], remote: !values.local, check: values.check,
     });
     return console.log(JSON.stringify(result));
+  }
+  // not in the usage: friends on another computer runs this here (remoteFriends in lib/friends.mjs)
+  if (cmd === 'over-ssh') {
+    let answer;
+    try { answer = { ok: await answerOverSsh(JSON.parse(readFileSync(0, 'utf8'))) }; } catch (error) { answer = { error: error.message }; }
+    return console.log(JSON.stringify(answer));
   }
   throw new Error(`Unknown command ${cmd}\n\n${USAGE}`);
 }

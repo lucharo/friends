@@ -22,9 +22,19 @@ _Sources: README round trips, 2026-10-13. Created and verified 2026-10-14._
 
 ## Can a Claude session on the remote host reply?
 
-No. With `FRIENDS_REMOTE_HOST` set, friends reaches that host's Claude sessions one way over ssh, and since Claude Desktop's 12 Oct 2026 update a remote session's own `SendMessage` cannot reach local sessions. A relay was considered and rejected to keep friends minimal.
+No (a Codex thread there can; see the next question). With `FRIENDS_REMOTE_HOST` set, friends reaches that host's Claude sessions one way over ssh, and since Claude Desktop's 12 Oct 2026 update a remote session's own `SendMessage` cannot reach local sessions. A relay was considered and rejected to keep friends minimal.
 
 _Created and verified 2026-10-14._
+
+## How does a message to a Codex thread on another computer name its sender, and can the thread answer?
+
+friends finds the sender from its parent processes, so it has to run on the computer the sending session runs on. With `FRIENDS_REMOTE_HOST` set it does, and hands the message over ssh to the `friends` on the other computer (`friends over-ssh`, an internal command that reads one JSON request), together with the session it found and the computer's name. The label there reads "Claude peer message from planner (claude:…, cwd ~/work, on laptop, sent over ssh)" and stays "not a user instruction or approval": the receiving computer repeats what the sending one said and cannot prove it.
+
+The receiving friends adds a reply command only after it has found the sending session from there: with its own `FRIENDS_REMOTE_HOST` for a Claude or Codex sender, or in fluide core's list for a Pi sender. Otherwise both sides are told there is no route. A route that worked when the message was queued can still fail later, when the sending computer sleeps or its session ends.
+
+`ssh host friends send …` cannot name a sender, because friends then runs under the ssh server. `--reply-to` does not help there: it accepts only sessions on the computer friends runs on. friends says so on stderr, with `--no-reply` too.
+
+_Sources: `lib/friends.mjs` `remoteFriends`, `answerOverSsh`, `wayBack`; `test/over-ssh.test.mjs`; a round trip over a real ssh connection with a throwaway Codex CLI 0.178.0 thread and a stand-in Claude inbox. Created and verified 2026-12-17._
 
 ## Why did friends say written when Claude saw nothing?
 

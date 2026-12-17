@@ -60,7 +60,7 @@ Look for `Hello from Claude` back in Codex; it may wait for the active turn to f
 
 | Command | What it does |
 | --- | --- |
-| `friends ls [--json] [--remote]` | Live sessions: harness, name, id, folder, whether it can receive. |
+| `friends ls [--json] [--remote]` | Live sessions: harness, name, id, folder, whether it can receive. `--remote` adds those on the ssh host. |
 | `friends send <target> < message` | Sends one message with a peer label and a reply route back to the sender. |
 | `friends send <target> --check` | Resolves the target and reports permission uncertainty without sending or reading stdin. |
 | `friends whoami` | The session the command runs in, i.e. the reply route it will add. |
@@ -81,7 +81,11 @@ If one harness cannot be read, `ls` still shows the others, reports `Inventory i
 
 Each session answers by running `friends send <sender>`. Transports are Claude's [inbox socket](https://code.claude.com/docs/en/cross-session-messaging#the-sessions-inbox-socket) and `codex queue`.
 
-Set `FRIENDS_REMOTE_HOST` to an ssh host to reach Claude sessions there too: a `claude:` target not found locally is then looked up on that host and written over ssh with the host's `node`, and `friends ls --remote` lists its sessions. It is off by default. That route is one way: the message says there is no reply route back. Claude Desktop used to forward an SSH session's `SendMessage` to local sessions, but since its 12 Oct 2026 update an SSH session can reach only sessions on its own host.
+Set `FRIENDS_REMOTE_HOST` to an ssh host to reach Claude and Codex sessions there too: a `claude:` or `codex:` target not found locally is then looked up on that host, and `friends ls --remote` lists its sessions. It is off by default. Run friends on the computer your session runs on and let it make the ssh call: the label then names your session and its computer ("on laptop, sent over ssh"). Run the other way, as `ssh host friends send …`, friends sees only the ssh server above it, so the message names no sender; it warns on stderr and prints the command to use instead.
+
+A Codex thread there is reached through the `friends` installed on that host (the same version or newer, on its login shell's `PATH`). It queues the message and looks for a way back to your session: through that host's own `FRIENDS_REMOTE_HOST`, set in its login shell to your computer's ssh name, for a Claude or Codex sender, or through fluide core, when it links the two computers, for a Pi sender. When it finds your session, the message carries the exact reply command; when it does not, the message says there is no route, and `send` warns and sets `noReplyRoute`.
+
+A Claude session there is written to with the host's `node` and needs no friends. That route is one way: the message has no reply route. Claude Desktop used to forward an SSH session's `SendMessage` to local sessions, but since its 12 Oct 2026 update an SSH session can reach only sessions on its own host.
 
 Verified on 2026-10-13 with Claude Code 2.1.296, Codex CLI 0.162.0 and Bun 1.4.2: Claude to Codex to Claude, and Mac to a Linux ssh host. Claude to Claude to Claude verified again from a clean install on 2026-11-10 with Claude Code 2.1.322 and Bun 1.4.4. Linux beyond that remote route is untested; Windows is unsupported. Sender and receiver must share one profile per harness (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`); a reply route names a session, not a profile. The wire formats can change between versions; repeat the exchanges after upgrading a CLI.
 
