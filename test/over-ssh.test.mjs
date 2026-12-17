@@ -168,10 +168,12 @@ describe('friends on the other computer that cannot take the message', () => {
     const r = await fromClaude('send codex:nobody');
     expect(r).toEqual({ code: 1, stdout: '', stderr: 'build-box: No live session matches codex:nobody. Run `friends ls` to see who is running.\n' });
   });
-  test('an answer lost after the message was handed over says it may be queued', async () => {
-    answering(`in=$(cat); case "$in" in *'"op":"send"'*) exit 1 ;; *) printf '%s' "$in" | '${cli}' over-ssh ;; esac`);
+  // 255 is ssh's own exit when the connection drops
+  test.each([1, 255])('an answer lost after the message was queued says it may be queued (exit %d)', async (exit) => {
+    answering(`in=$(cat); out=$(printf '%s' "$in" | '${cli}' over-ssh); case "$in" in *'"op":"send"'*) exit ${exit} ;; esac; printf '%s\\n' "$out"`);
     const r = await fromClaude(`send codex:${THREAD}`);
-    expect(r).toEqual({ code: 1, stdout: '', stderr: 'No answer from friends on build-box: exit 1. It may still have queued the message; check before sending again.\n' });
+    expect(r).toEqual({ code: 1, stdout: '', stderr: `No answer from friends on build-box: exit ${exit}. It may still have queued the message; check before sending again.\n` });
+    expect(queued()[2]).toBe(THREAD);
   });
 });
 
