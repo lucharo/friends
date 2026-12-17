@@ -8,3 +8,5 @@ import { join } from 'node:path';
 const none = join(tmpdir(), `friends-no-core-${randomUUID()}`);
 process.env.FLUIDE_CORE_SOCKET = join(none, 'core.sock');
 process.env.PI_FLUIDE_AGENT_SOCK = join(none, 'agent.sock');
+// nor does a suite run over ssh read as a sender over ssh (test/over-ssh.test.mjs sets it where it is the case under test)
+delete process.env.SSH_CONNECTION;
