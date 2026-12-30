@@ -201,6 +201,20 @@ describe('a Claude session on the ssh host', () => {
     expect(got()).toContain(oneWay);
   });
 
+  test.each([
+    ['cannot be identified', null, 'friends could not identify the sending session.'],
+    ['has no inbox', { pid: process.pid, sessionId: CLAUDE, name: 'planner', cwd: near }, `the sending session (claude:${CLAUDE}) cannot receive messages.`],
+  ])('a sender that %s is told there is no reply route', async (_, record, reason) => {
+    const config = mkdtempSync(join(root, 'claude-'));
+    mkdirSync(join(config, 'sessions'));
+    if (record) writeFileSync(join(config, 'sessions', `${process.pid}.json`), JSON.stringify(record));
+    const r = await fromClaude(`send claude:${FAR_CLAUDE}`, { CLAUDE_CONFIG_DIR: config, PI_XSM_DIR: config });
+    expect(r.code).toBe(0);
+    const out = JSON.parse(r.stdout);
+    expect(out).toMatchObject({ ...written, replyRoute: false, noReplyRoute: expect.stringContaining(reason) });
+    expect(warnings(r)).toEqual([`Warning: No reply route: ${out.noReplyRoute}`]);
+  });
+
   test('--no-reply looks for no way back', async () => {
     const r = await toFar('--no-reply');
     expect(JSON.parse(r.stdout)).toMatchObject({ ...written, replyRoute: false });
