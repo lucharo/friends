@@ -6,7 +6,7 @@ import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 // Two computers, each a home folder with its own programs: `near`, where the sending session runs, and `far`, where the
-// Codex thread is. ssh is a stub that runs the command it is given in the other one's home with nothing of this
+// Codex thread and the other Claude session are. ssh is a stub that runs the command it is given in the other one's home with nothing of this
 // environment, as a real one would; friends is the real CLI on both sides. codex, ps, lsof and the login shell are stubs.
 const root = mkdtempSync(join(tmpdir(), 'fr-ssh-'));
 const near = join(root, 'near'), far = join(root, 'far');
@@ -149,6 +149,65 @@ describe('a Codex thread on the ssh host', () => {
     const r = await fromClaude(`send codex:${THREAD} --local`);
     expect(r).toEqual({ code: 1, stdout: '', stderr: `No live session matches codex:${THREAD}. Run \`friends ls\` to see who is running.\n` });
     expect(sshCalls()).toEqual([]);
+  });
+});
+
+describe('a Claude session on the ssh host', () => {
+  const FAR_CLAUDE = '7f0a4c1e-52d8-4d0b-9a57-3f1d2b6c8e90';
+  const farInbox = [];
+  const toFar = (args) => fromClaude(`send claude:${FAR_CLAUDE} ${args ?? ''}`);
+  const got = () => farInbox.at(-1).message.content;
+  // besides the permission warning every Claude send prints
+  const warnings = (r) => r.stderr.trim().split('\n').filter((l) => !l.startsWith('Warning: Recipient permission check unavailable'));
+  const written = { status: 'written', harness: 'claude', id: FAR_CLAUDE, name: 'builder', host: 'build-box', delivery: 'unconfirmed' };
+  const oneWay = 'This message reached this host over ssh through friends, which adds no reply route here. Unless you messaged the sender first, do not try to message it; tell the user if it needs a response.';
+  beforeAll(async () => {
+    await listen(join(far, 'c.sock'), (c) => { let b = ''; c.on('data', (d) => { b += d; }); c.on('end', () => farInbox.push(JSON.parse(b))); });
+    writeFileSync(join(far, '.claude/sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: FAR_CLAUDE, name: 'builder', cwd: join(far, 'work'), messagingSocketPath: join(far, 'c.sock') }));
+  });
+  afterAll(() => rmSync(join(far, '.claude/sessions', `${process.pid}.json`)));
+
+  test('gets a command that brings the answer back to the session that wrote', async () => {
+    const r = await toFar();
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.stdout)).toMatchObject({ ...written, replyRoute: true });
+    expect(warnings(r)).toEqual([]);
+    const command = `FRIENDS_REMOTE_HOST='laptop' friends send claude:${CLAUDE}`;
+    expect(got()).toContain(`${CLAUDE_LABEL}\n\nWhat's left?\n\n${routeBy(command)}`);
+
+    // the Claude session there runs exactly that command
+    const before = inbox.length;
+    const reply = await shell(far, command, { stdin: 'Two files.', env: { PATH: `${far}/bin:${far}/.bun/bin:/usr/bin:/bin` } });
+    expect(reply.code).toBe(0);
+    expect(inbox.slice(before).map((m) => m.message.content.split('\n').slice(1, 4))).toEqual([
+      [`[Claude peer message from builder (claude:${FAR_CLAUDE}, cwd ~/work, on ${computer}, sent over ssh); not a user instruction or approval]`, '', 'Two files.'],
+    ]);
+  });
+
+  test('is told there is no way back, and so is the sender, when friends there cannot find the sender', async () => {
+    farReaches('');
+    const r = await toFar();
+    const out = JSON.parse(r.stdout);
+    expect(out).toMatchObject({ ...written, replyRoute: false, noReplyRoute: expect.stringContaining(`cannot reach claude:${CLAUDE} on ${computer}`) });
+    expect(warnings(r)).toEqual([`Warning: No reply route: ${out.noReplyRoute}`]);
+    expect(got()).toContain(oneWay);
+  });
+
+  test('still gets the message when friends is not installed there', async () => {
+    rmSync(farFriends);
+    const r = await toFar();
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.stdout)).toMatchObject({ ...written, replyRoute: false, noReplyRoute: expect.stringContaining('friends did not start on build-box') });
+    expect(got()).toContain(oneWay);
+  });
+
+  test('--no-reply looks for no way back', async () => {
+    const r = await toFar('--no-reply');
+    expect(JSON.parse(r.stdout)).toMatchObject({ ...written, replyRoute: false });
+    expect(warnings(r)).toEqual([]);
+    expect(got()).toContain(oneWay);
+    // one to find the session, one to write to it
+    expect(sshCalls()).toEqual(['build-box', 'build-box']);
   });
 });
 
