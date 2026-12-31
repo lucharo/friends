@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,16 +16,30 @@ let recipientProcess;
 let env;
 
 beforeAll(async () => {
-  for (const dir of ['bin', 'claude/sessions', 'broken-claude', 'pi/sessions', 'valid/thread-writer-locks', 'unavailable/thread-writer-locks']) {
+  for (const dir of ['bin', 'claude/sessions', 'broken-claude', 'pi/sessions', 'valid/thread-writer-locks', 'idle/thread-writer-locks', 'reopened/thread-writer-locks', 'unavailable/thread-writer-locks']) {
     mkdirSync(join(root, dir), { recursive: true });
   }
   // Only external process discovery is stubbed. SQLite and both CLI paths remain real.
   writeFileSync(join(root, 'bin/ps'), `#!/bin/sh\nprintf '%s 1 00:01 ?? %s\\n' '${process.pid}' "\${TEST_ANCESTOR:-bun}"\n`, { mode: 0o755 });
-  writeFileSync(join(root, 'bin/lsof'), `#!/bin/sh\nif [ "$1" = '-Fn' ]; then printf 'n%s/thread-writer-locks/${codexId}.lock\\n' "$CODEX_HOME"; fi\n`, { mode: 0o755 });
-  for (const dir of ['valid', 'unavailable']) writeFileSync(join(root, dir, 'thread-writer-locks', `${codexId}.lock`), '');
+  writeFileSync(join(root, 'bin/lsof'), `#!/bin/sh\ncd "$CODEX_HOME"; if [ -d again ]; then chmod 755 .; mv again/* .; rmdir again; fi\nif [ "$1" = '-Fn' ]; then printf 'n%s/thread-writer-locks/${codexId}.lock\\n' "$CODEX_HOME"; fi\n`, { mode: 0o755 });
+  for (const dir of ['valid', 'idle', 'reopened', 'unavailable']) writeFileSync(join(root, dir, 'thread-writer-locks', `${codexId}.lock`), '');
   const db = new Database(join(root, 'valid/state_5.sqlite'));
   db.run('create table threads (id text, name text, title text, cwd text, source text, approval_mode text, archived integer)');
   db.run('insert into threads values (?, ?, ?, ?, ?, ?, 0)', [codexId, 'Sender', 'Fixture', root, 'cli', 'never']);
+  // What Codex leaves when it closes its state while idle: a WAL-mode database with no -wal or -shm beside it
+  db.run('pragma journal_mode = wal');
+  db.run('pragma wal_checkpoint(truncate)');
+  copyFileSync(join(root, 'valid/state_5.sqlite'), join(root, 'idle/state_5.sqlite'));
+  // where SQLite may write there it can put them back itself, so it may not: then a plain read-only open fails everywhere
+  chmodSync(join(root, 'idle'), 0o555);
+  // Codex opening it again and renaming the thread: the stubbed lsof, which friends runs during a lookup, puts these back
+  copyFileSync(join(root, 'valid/state_5.sqlite'), join(root, 'reopened/state_5.sqlite'));
+  db.run("update threads set name = 'Renamed'");
+  mkdirSync(join(root, 'reopened/again'));
+  for (const s of ['-wal', '-shm']) copyFileSync(join(root, `valid/state_5.sqlite${s}`), join(root, `reopened/again/state_5.sqlite${s}`));
+  db.run("update threads set name = 'Sender'");
+  chmodSync(join(root, 'reopened'), 0o555);
+  db.run('pragma journal_mode = delete');
   db.close();
   // A read-only open of a link to a missing file is a real SQLITE_CANTOPEN on macOS and Linux, without touching live
   // state (a directory opened as a database is CANTOPEN on macOS but SQLITE_IOERR_READ on Linux).
@@ -54,6 +68,7 @@ afterAll(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
   recipientProcess?.stdin.end();
   await recipientProcess?.exited;
+  for (const dir of ['idle', 'reopened']) chmodSync(join(root, dir), 0o755);
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -85,6 +100,22 @@ describe('unreadable Codex state', () => {
     const sender = await run(['whoami', '--json'], { database: 'valid', ancestor: 'codex' });
     expect(sender).toMatchObject({ code: 0, stderr: '' });
     expect(JSON.parse(sender.stdout)).toEqual({ harness: 'codex', id: codexId, name: 'Sender', cwd: root, mode: 'bypass', canReceive: true });
+  });
+
+  test('a database Codex closed while idle is still read, and nothing is written beside it', async () => {
+    const plain = () => { const db = new Database(join(root, 'idle/state_5.sqlite'), { readonly: true }); try { db.query('select id from threads').all(); } finally { db.close(); } };
+    expect(plain).toThrow('unable to open database file');
+    const listed = await run(['ls', '--json'], { database: 'idle' });
+    expect(listed).toMatchObject({ code: 0, stderr: '' });
+    const [claude, pi] = healthyRows();
+    expect(JSON.parse(listed.stdout)).toEqual([claude, codexRow(), pi]);
+    expect(['-wal', '-shm'].filter((s) => existsSync(join(root, `idle/state_5.sqlite${s}`)))).toEqual([]);
+  });
+
+  test('a database Codex opens again during a lookup is read with what Codex just wrote', async () => {
+    const found = await run(['resolve', 'codex:Renamed', '--local'], { database: 'reopened' });
+    expect(found).toMatchObject({ code: 0, stderr: '' });
+    expect(JSON.parse(found.stdout)).toEqual({ ...codexRow(), name: 'Renamed' });
   });
 
   test('CANTOPEN yields usable partial inventory, actionable diagnostics and a failing exit', async () => {

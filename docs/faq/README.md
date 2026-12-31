@@ -8,11 +8,13 @@ _Sources: `lib/friends.mjs` `detectSelf`; tests "automatic sender detection" and
 
 ## What if Codex's state database cannot be opened?
 
-`friends ls` preserves the sessions it can read, prints `Inventory incomplete` with the failing database path, and exits 1. With `--json`, this result is `{ "sessions": [...], "errors": [...] }`; a complete local inventory keeps its usual array. Check the configured `CODEX_HOME` and access to the database directory, including WAL/SHM files. friends does not modify the database or retry with a different SQLite mode.
+`friends ls` preserves the sessions it can read, prints `Inventory incomplete` with the failing database path, and exits 1. With `--json`, this result is `{ "sessions": [...], "errors": [...] }`; a complete local inventory keeps its usual array. Check the configured `CODEX_HOME` and access to the database directory, including WAL/SHM files. friends never modifies the database.
+
+One case is not an error: Codex closes the database while idle, which removes its `-wal` and `-shm` files, and SQLite then refuses a plain read-only open. When the file is there and no `-wal` is, friends reads it with SQLite's `immutable` option, which writes nothing beside it. With a `-wal` present it never does, since recent changes would be missed; if one appears during that read, friends reads again the plain way.
 
 If process ancestry proves the sender is Codex, its `CODEX_THREAD_ID` still identifies it for a message to Claude or Pi. The CLI warns that permission mode and reply capability could not be verified, omits the sender-mode declaration and reply route, and leaves Claude permission compatibility unknown. Direct Codex resolution and sends still fail with the database diagnostic rather than pretending the target is missing. An inherited thread ID without a Codex ancestor does not establish sender identity.
 
-_Sources: `lib/friends.mjs` `readCodexState` and `detectSelf`; `bin/friends.mjs`; isolated real SQLite CANTOPEN and readable-database controls in `test/codex-state.test.mjs`. Created and verified 2026-10-22._
+_Sources: `lib/friends.mjs` `readCodexState` and `detectSelf`; `bin/friends.mjs`; isolated real SQLite CANTOPEN and readable-database controls in `test/codex-state.test.mjs`. Created and verified 2026-10-22; updated 2026-12-30._
 
 ## Does the receiving session need friends and the skills installed?
 
