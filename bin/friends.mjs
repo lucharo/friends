@@ -13,7 +13,7 @@ const USAGE = `friends: message Claude Code, Codex and Pi sessions on this machi
 Targets: claude:<name|uuid>, codex:<thread uuid|name>, pi:<name|id> (pi:<id>@<host> for one on another machine).
 A claude: or codex: target not found here is looked up on the other computer: the ssh host FRIENDS_REMOTE_HOST
 names, else the first line of ~/.config/friends/remote-host. friends ls says which one it uses.
-Claude there gets no reply route; Codex gets one when friends there can reach this session.
+A session there gets a reply route when friends there can reach this session.
 Run friends where your session runs, not through ssh: it finds the sender from its parent processes.
 "written"/"queued" is submission, not delivery.
 Pass --reply-to <your friends whoami> when you need an answer; without a route send warns "No reply route".

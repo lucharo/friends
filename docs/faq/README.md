@@ -22,9 +22,11 @@ _Sources: README round trips, 2026-10-13. Created and verified 2026-10-14._
 
 ## Can a Claude session on the remote host reply?
 
-No (a Codex thread there can; see the next question). With a remote host set (`~/.config/friends/remote-host` or `FRIENDS_REMOTE_HOST`), friends reaches that host's Claude sessions one way over ssh, and since Claude Desktop's 12 Oct 2026 update a remote session's own `SendMessage` cannot reach local sessions. A relay was considered and rejected to keep friends minimal.
+Yes, when that host has friends (this version or newer) and it can find your session from there, as for a Codex thread (see the next question). Before it writes to the Claude session, friends asks the friends there for the way back (`over-ssh`, request `back`) and puts the exact reply command in the message. With no friends there, an older one, or no route found, the message still goes, says it is one way, and `send` warns and sets `noReplyRoute`.
 
-_Created and verified 2026-10-14._
+The answer is a new `friends send` from that host, so your session's own inbound policy applies to it: a Claude session that skips permission prompts holds an answer whose sender declares no permission mode. Since Claude Desktop's 12 Oct 2026 update a remote session's own `SendMessage` cannot reach local sessions. A relay process was considered and rejected to keep friends minimal; this adds none.
+
+_Sources: `lib/friends.mjs` `send`, `answerOverSsh`, `wayBack`; `test/over-ssh.test.mjs` "a Claude session on the ssh host". Created 2026-10-14; updated 2026-12-30._
 
 ## How does a message to a Codex thread on another computer name its sender, and can the thread answer?
 
