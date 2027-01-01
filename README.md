@@ -2,7 +2,7 @@
 
 Native Cross Session Messaging Between Claude and Codex
 
-`friends` lets your existing Claude Code and Codex conversations talk through each one's native inbox, in every direction. No MCP server or extra service.
+`friends` lets your existing Claude Code and Codex conversations talk through each one's native inbox, in every direction. No MCP server or extra service. ChatGPT and dots have no such inbox; the optional [wake-dot](docs/wake-dot.md) skill sets one up for them.
 
 Experimental; tested on macOS. Requires [Bun](https://bun.sh) 1.1 or later, Git, [Node.js](https://nodejs.org) for skill installation, and the agent CLIs you use, all on one machine.
 
@@ -78,6 +78,7 @@ If one harness cannot be read, `ls` still shows the others, reports `Inventory i
 | --- | --- |
 | [/message-claude](skills/message-claude/SKILL.md) | Sends to a running Claude session. |
 | [/message-codex](skills/message-codex/SKILL.md) | Queues a message for a Codex thread. |
+| [/wake-dot](skills/wake-dot/SKILL.md) | Sets up a private inbox that wakes a ChatGPT chat or your dot ([how it works](docs/wake-dot.md)). |
 
 Each session answers by running `friends send <sender>`. Transports are Claude's [inbox socket](https://code.claude.com/docs/en/cross-session-messaging#the-sessions-inbox-socket) and `codex queue`.
 
