@@ -137,6 +137,21 @@ test('a server error is tried again with the same event ID, up to three times; 4
   expect((await inbox.add({ text: 'x' })).events).toEqual([]);
 });
 
+test('a late 410 does not end a subscription renewed meanwhile, and a stop ends the retries', async () => {
+  const during = [];
+  const { inbox, sent } = setup(() => during.shift()?.());
+  await call(inbox, 'events/subscribe', subscription());
+  // `during` runs while the event is being sent, before its answer comes back
+  const meanwhile = (method, status) => during.push(() => { call(inbox, method, subscription()); return { status, text: '' }; });
+  meanwhile('events/subscribe', 410);
+  await inbox.add({ text: 'x' });
+  expect((await inbox.add({ text: 'x' })).events.map((e) => e.status)).toEqual([200]);
+  const before = sent.length;
+  meanwhile('events/unsubscribe', 503);
+  await inbox.add({ text: 'x' });
+  expect(sent.length).toBe(before + 1);
+});
+
 test('unsubscribing stops events', async () => {
   const { inbox } = setup();
   await call(inbox, 'events/subscribe', subscription());

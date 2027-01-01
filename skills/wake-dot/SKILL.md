@@ -18,13 +18,19 @@ Needs [Bun](https://bun.sh) 1.1 or later, and a ChatGPT account that offers **Ad
 
 ## Set up
 
-1. **Folder.** `mkdir -p -m 700 ~/.local/state/friends/dot`. It will hold the notices, the subscriptions and the key.
+1. **Folder.** It holds the server, the notices, the subscriptions and the key. Run this from the folder this file is in; every later command runs in the new folder:
+
+   ```sh
+   mkdir -p -m 700 ~/.local/state/friends/dot && cp server.mjs ~/.local/state/friends/dot/ && cd ~/.local/state/friends/dot
+   ```
+
+   After updating the skill, copy `server.mjs` again and restart it.
 2. **Tunnel program.** Download `tunnel-client-runtime` for this computer from [openai/tunnel-client](https://github.com/openai/tunnel-client/releases/latest), check it against the release's `SHA256SUMS.txt`, and put it in that folder.
 3. **Tunnel.** In [Platform > Tunnels](https://platform.openai.com/settings/organization/tunnels), choose **Create tunnel**. Give it a name and a description, and pick the ChatGPT workspace of the account the dot lives in. Without the workspace, ChatGPT cannot see the tunnel. Copy the tunnel ID.
 4. **Key.** In [Platform > API keys](https://platform.openai.com/settings/organization/api-keys), choose **Create new secret key**, **Restricted**, and only **Tunnels: Read and Use**. Choose how long it lasts: the inbox stops when it expires. The user copies it, and then:
 
    ```sh
-   (umask 077; pbpaste > ~/.local/state/friends/dot/key)   # macOS; then copy something else
+   (umask 077; pbpaste > key)   # macOS; then copy something else
    ```
 
 5. **Start both**, and keep both running. For good, give each its own service (a LaunchAgent on macOS, a systemd user unit on Linux).
@@ -34,7 +40,7 @@ Needs [Bun](https://bun.sh) 1.1 or later, and a ChatGPT account that offers **Ad
    ```
 
    ```sh
-   cd ~/.local/state/friends/dot && ./tunnel-client-runtime run \
+   ./tunnel-client-runtime run \
      --control-plane.tunnel-id TUNNEL_ID \
      --control-plane.api-key "file:$PWD/key" \
      --mcp.server-url http://127.0.0.1:18931/mcp \
@@ -65,7 +71,7 @@ Needs [Bun](https://bun.sh) 1.1 or later, and a ChatGPT account that offers **Ad
 
 ## Use
 
-`bun server.mjs post --from <name> < message.txt`. `accepted: true` means ChatGPT took the event, not that the chat read the notice; `status` shows `readAt` once it did. Post once: a notice that did not wake anyone stays unread, and `list_unread_notices` returns it. Ask the dot to look at that list once or twice a day as a safety net, since events sent while the computer is off, asleep or without a subscription are not sent again.
+`bun ~/.local/state/friends/dot/server.mjs post --from <name> < message.txt`. `accepted: true` means ChatGPT took the event, not that the chat read the notice; `status` shows `readAt` once it did. Post once: a notice that did not wake anyone stays unread, and `list_unread_notices` returns it. Ask the dot to look at that list once or twice a day as a safety net, since events sent while the computer is off, asleep or without a subscription are not sent again.
 
 `FRIENDS_DOT_DIR` and `FRIENDS_DOT_PORT` change the folder and the port (18931).
 

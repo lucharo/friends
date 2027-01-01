@@ -181,15 +181,18 @@ export function createInbox({ dir, send = post, now = Date.now, sleep = (ms) => 
   }
 
   // ChatGPT accepted the event or not; either way the notice stays unread until read_notice is called
-  async function notify(sub, event) {
+  async function notify(id, event) {
     let status = null;
     for (let attempt = 1; attempt <= 3; attempt++) {
-      try { ({ status } = await deliver(sub, event.eventId, event)); } catch (error) { status = null; log('delivery error', { id: sub.id, message: error.message }); }
+      // the chat may renew or stop while an earlier try is under way
+      const sub = state.subscriptions[id];
+      if (!sub) break;
+      try { ({ status } = await deliver(sub, event.eventId, event)); } catch (error) { status = null; log('delivery error', { id, message: error.message }); }
+      if (status === 410 && state.subscriptions[id] === sub) { delete state.subscriptions[id]; save(); }
       if (status !== null && status !== 429 && status < 500) break;
       if (attempt < 3) await sleep(500 * 2 ** attempt);
     }
-    if (status === 410) { delete state.subscriptions[sub.id]; save(); }
-    return { id: sub.id, status, accepted: status >= 200 && status < 300 };
+    return { id, status, accepted: status >= 200 && status < 300 };
   }
 
   async function add({ text: body, from = null }) {
@@ -199,7 +202,7 @@ export function createInbox({ dir, send = post, now = Date.now, sleep = (ms) => 
     state.notices[id] = { text: body, from, at };
     save();
     const event = { eventId: `evt_${randomBytes(12).toString('hex')}`, name: EVENT.name, timestamp: at, data: { notice_id: id }, cursor: null };
-    const events = await Promise.all(Object.values(state.subscriptions).map((sub) => notify(sub, event)));
+    const events = await Promise.all(Object.keys(state.subscriptions).map((id) => notify(id, event)));
     log('notice', { noticeId: id, events });
     return { noticeId: id, events };
   }
